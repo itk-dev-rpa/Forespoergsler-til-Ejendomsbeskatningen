@@ -53,7 +53,7 @@ def format_results(*, property_: Property, owners: list[tuple[str, str]], frozen
         _format_frozen_debt(frozen_debt),
 
         h3["Skattebidrag"],
-        _create_list(tax_data),
+        _create_list([(text, _format_amount(amount)) for text, amount in tax_data]),
 
         h3["Udeståender i SAP"],
         _format_missing_payments(missing_payments),
@@ -63,6 +63,20 @@ def format_results(*, property_: Property, owners: list[tuple[str, str]], frozen
     ]
 
     return str(body_div)
+
+
+def _format_amount(amount: float | str) -> str:
+    """Format an amount in Danish number format, e.g. 1.234,56.
+
+    Args:
+        amount: The amount as a float or as a string in Danish format (e.g. '1234,56' or '1.234,56').
+
+    Returns:
+        The amount formatted as a string with '.' as thousands separator and ',' as decimal separator.
+    """
+    if isinstance(amount, str):
+        amount = float(amount.replace(".", "").replace(",", "."))
+    return f"{amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _create_list(content: list) -> Element:
@@ -83,7 +97,7 @@ def _format_frozen_debt(frozen_debt: list[FrozenDebt]) -> Element:
     """Helper function for creating a list of frozen debt."""
     if not frozen_debt:
         return _create_list(["Ingen poster"])
-    frozen_debt_list = [[f.cpr, f.name, f.date_, f.amount, f.status] for f in frozen_debt]
+    frozen_debt_list = [[f.cpr, f.name, f.date_, _format_amount(f.amount), f.status] for f in frozen_debt]
     return _create_list(frozen_debt_list)
 
 
@@ -104,7 +118,8 @@ def _format_missing_payments(missing_payments: list[MissingPaymentPerson]) -> El
                     (
                         li[
                             c.title,
-                            _create_list(c.entries) if c.entries else _create_list(["Ingen poster"]),
+                            _create_list([(e.title, e.status, f"{_format_amount(e.amount)} kr.") for e in c.entries])
+                            if c.entries else _create_list(["Ingen poster"]),
                         ]
                         for c in p.cases)
                 ]
@@ -189,7 +204,7 @@ def pretty_template(*, address: str, frozen_debt: list[FrozenDebt], missing_paym
         content = table[
             th(width="300px")["Navn"], th(width="200px")["Beløb"],
             (
-                tr[td[debt.name], td[f"{debt.amount} kr."]]
+                tr[td[debt.name], td[f"{_format_amount(debt.amount)} kr."]]
                 for debt in frozen_debt
             )
         ]
@@ -205,7 +220,7 @@ def pretty_template(*, address: str, frozen_debt: list[FrozenDebt], missing_paym
     missing_payments_list = _merge_missing_payments(missing_payments)
 
     if not missing_payments_list:
-        missing_payments_list = [tr[td["Restance (ejendomsskat til og med 2023, ejendomsbidrag og byggesagsgebyrer)"], td["0,00 kr"]]]
+        missing_payments_list = [tr[td["Restance (ejendomsskat til og med 2023, ejendomsbidrag og byggesagsgebyrer)"], td["0,00 kr."]]]
 
     div_missing_payments = div[
         h3[f"Restancer for {address}."],
@@ -226,7 +241,7 @@ def pretty_template(*, address: str, frozen_debt: list[FrozenDebt], missing_paym
         content = table[
             th(width="300px")["Post"], th(width="200px")["Beløb"],
             (
-                tr[td[text], td[f"{amount} kr."]]
+                tr[td[text], td[f"{_format_amount(amount)} kr."]]
                 for text, amount in tax_data
             )
         ]
@@ -319,8 +334,8 @@ def _merge_missing_payments(missing_payments: list[MissingPaymentPerson]) -> lis
     # Render list of merged entries
     for (title, amount), names in missing_payments_list.items():
         if len(names) == 1:
-            result.append(tr[td[f"{title} ({names[0]})"], td[f"{amount:.2f} kr"]])
+            result.append(tr[td[f"{title} ({names[0]})"], td[f"{_format_amount(amount)} kr."]])
         else:
-            result.append(tr[td[f"{title}"], td[f"{amount:.2f} kr"]])
+            result.append(tr[td[f"{title}"], td[f"{_format_amount(amount)} kr."]])
 
     return result
